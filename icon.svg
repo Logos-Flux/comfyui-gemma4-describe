@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title>Gemma4 Describe</title>
+  <desc>A picture turning into lines of prompt text.</desc>
+  <rect width="512" height="512" rx="96" fill="#17202b"/>
+  <rect x="64" y="136" width="176" height="176" rx="22" fill="#4cc9f0"/>
+  <path d="M84 292l52-60 38 36 26-24 40 48z" fill="#17202b"/>
+  <circle cx="190" cy="184" r="18" fill="#ffd166"/>
+  <path d="M262 224h52m-20-22l22 22-22 22" fill="none" stroke="#63e6be" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="none" stroke="#ffd166" stroke-width="20" stroke-linecap="round">
+    <path d="M344 160h104"/><path d="M344 208h104"/><path d="M344 256h104"/><path d="M344 304h64"/>
+  </g>
+  <g fill="none" stroke="#f3b63f" stroke-width="20" stroke-linecap="round">
+    <path d="M64 364h384"/><path d="M64 408h250"/>
+  </g>
+</svg>

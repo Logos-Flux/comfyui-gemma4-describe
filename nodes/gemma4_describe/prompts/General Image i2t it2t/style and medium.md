@@ -1,0 +1,1 @@
+Describe the visual medium and style using observable cues: photography, painting, 3D render, or illustration; lens or brush character; film-like or render-like qualities; colour grading; and apparent era. Use comma-separated phrases only, under 40 words. Do not name a specific film stock, camera, or rendering engine unless clearly identifiable.

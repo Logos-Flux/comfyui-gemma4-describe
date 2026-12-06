@@ -1,0 +1,1 @@
+Describe only the main subject or subjects: visible appearance, pose, expression, clothing, accessories, materials, and distinguishing features. Ignore the background entirely. Keep it under 60 words, and do not infer details that are not visible.

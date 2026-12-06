@@ -1,0 +1,1 @@
+Describe only the background and setting: type of location, architecture or landscape, surfaces and materials, props, depth, weather, and time of day where visible. Ignore the main subject entirely. Keep it under 60 words. Do not infer an exact location or conditions that are not visually supported.

@@ -1,0 +1,17 @@
+[project]
+name = "gemma4-describe"
+version = "0.1.0"
+description = "Gemma4 Describe for ComfyUI: turn an image and/or a text prompt into a prompt for your image or video model, using a Gemma 4 model you serve (vLLM, llama.cpp, any OpenAI-compatible server), with editable Markdown presets."
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/Logos-Flux/comfyui-gemma4-describe"
+Documentation = "https://github.com/Logos-Flux/comfyui-gemma4-describe#readme"
+"Bug Tracker" = "https://github.com/Logos-Flux/comfyui-gemma4-describe/issues"
+
+[tool.comfy]
+PublisherId = "logos-flux"
+DisplayName = "Gemma4 Describe"
+Icon = "https://raw.githubusercontent.com/Logos-Flux/comfyui-gemma4-describe/main/icon.svg"

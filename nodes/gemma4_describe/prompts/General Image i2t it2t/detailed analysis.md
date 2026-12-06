@@ -1,0 +1,1 @@
+Write the following sections in this order, using these exact labels, with one section per line: Subject:, People:, Environment:, Lighting:, Camera/Composition:, Color/Texture:. Give each section 2–4 sentences of concrete, visible detail. If a section has no visible content, write “not visible” after its label. Do not guess or add extra sections.

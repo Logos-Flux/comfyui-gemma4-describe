@@ -1,0 +1,4 @@
+# Development-only files kept in git but excluded from the Registry archive.
+docs/
+tests/
+CLAUDE.md
