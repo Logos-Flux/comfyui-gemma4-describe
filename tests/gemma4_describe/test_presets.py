@@ -39,8 +39,7 @@ IMAGE_PRESETS = [
     "H3-video / l2va",
 ]
 TEXT_PRESETS = [
-    f"{GI} / refine (text)",
-    f"{GT} / enhance (text)", f"{GT} / creative rewrite (text)",
+    f"{GT} / refine (text)", f"{GT} / enhance (text)", f"{GT} / creative rewrite (text)",
     f"{GT} / highly creative rewrite (text)", f"{GT} / artistic style (text)",
     f"{GT} / technical specs (text)", f"{GT} / detailed visual (text)",
     "Krea-2 / t2i prompt", "Krea-2 / t2i layout", "Krea-2 / polish",
@@ -49,7 +48,7 @@ TEXT_PRESETS = [
     "LTX2-5 / union-control-restyle", "LTX2-5 / video-upscaling",
     "H3-video / t2v prompt",
     "H3-image / t2i-h3-general", "H3-image / t2i cinematic-photography",
-    "H3-image / t2i video-keyframe", "H3-image / plus-test",
+    "H3-image / t2i video-keyframe", "H3-image / t2i design-layout",
 ]
 BOTH_PRESETS = [
     "Krea-2 / general edit", "Krea-2 / background replacement", "Krea-2 / relighting",
@@ -89,7 +88,7 @@ def test_group_system_covers_both_modes_shared_does_not():
     h3 = table["H3-video / i2va prompt"]
     assert h3["system"] == h3["system_text"]
     assert "&lt;" not in h3["system"] and "<Picture 1>" in h3["system"]
-    assert table["LTX2-5 / i2v prompt"]["system"].startswith("You are a Creative Assistant")
+    assert table["LTX2-5 / i2v prompt"]["system"].startswith("You write prompts for the LTX-2.5")
     general = table[f"{GI} / tags"]
     assert general["system"] != general["system_text"]
     assert general["system"] != h3["system"]
@@ -254,3 +253,15 @@ def test_family_filter_js_is_shipped_and_targets_the_node():
     js = open(FAMILY_JS).read()
     assert 'node.comfyClass !== "Gemma4Describe"' in js
     assert "serialize: false" in js  # must never enter widgets_values
+
+
+def test_example_workflow_uses_current_presets_and_public_defaults():
+    doc = json.loads(open(os.path.join(ROOT, "example_workflows",
+                                       "Gemma4_Describe_Example.json")).read())
+    gemma = [n for n in doc["nodes"] if n["type"] == "Gemma4Describe"]
+    assert len(gemma) == 3
+    table = presets.load_presets()
+    for n in gemma:
+        w = n["widgets_values"]
+        assert w[0] in table, w[0]  # a current name, not a legacy alias
+        assert w[10] == "http://127.0.0.1:8000/v1" and w[11] == "" and w[12] == ""

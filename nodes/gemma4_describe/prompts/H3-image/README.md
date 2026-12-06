@@ -13,7 +13,7 @@ Put your request in `text`. No image is needed.
 | t2i-h3-general | Any ordinary image request. Start here. | "a ceramic teapot shaped like an owl on a wooden shelf". |
 | t2i cinematic-photography | You want a photograph or film still with camera position, focus and light worked out. | "a detective under a streetlight in the rain". |
 | t2i video-keyframe | The image will be the first frame of an H3 video. The prompt describes only the opening state and leaves room for the motion to come. | The start frame for "a cyclist rides off down the road". |
-| plus-test | The result is a designed artifact where layout and exact wording matter: poster, interface, infographic, dashboard, diagram, card. | "a pricing page with three tiers", with every label and number written out. |
+| t2i design-layout | The result is a designed artifact where layout and exact wording matter: poster, interface, infographic, dashboard, diagram, card. | "a pricing page with three tiers", with every label and number written out. |
 
 ## Editing with reference images
 

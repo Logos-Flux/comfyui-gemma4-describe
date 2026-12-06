@@ -17,7 +17,6 @@ is passed along as what you want the result to focus on.
 | background only | image | You need the setting described and the subject ignored. | Reusing a location with a different subject. |
 | interior background (exhaustive) | image | You need a room documented category by category: walls, windows, doors, flooring, furniture, fixtures, light. | Keeping a room consistent across many generations of the same set. |
 | style and medium | image | You only want the look: medium, rendering character, colour grade, era. | Borrowing the style of one image for a prompt about something else. |
-| refine (text) | text | You have a prompt, not an image, and want it tightened to 120 to 200 words without changing the idea. It sits in this group but ignores a connected image. | Cleaning up a rambling prompt before sending it on. |
 
 All of these describe only what is visible and avoid guessing. If you want the
 model to invent or embellish, use the General Text presets on the result.
