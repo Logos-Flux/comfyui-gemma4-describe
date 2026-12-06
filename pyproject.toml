@@ -1,6 +1,6 @@
 [project]
 name = "gemma4-describe"
-version = "0.1.0"
+version = "0.1.1"
 description = "Gemma4 Describe for ComfyUI: turn an image and/or a text prompt into a prompt for your image or video model, using a Gemma 4 model you serve (vLLM, llama.cpp, any OpenAI-compatible server), with editable Markdown presets."
 license = { file = "LICENSE" }
 requires-python = ">=3.10"

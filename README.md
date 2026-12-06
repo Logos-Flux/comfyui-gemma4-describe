@@ -97,6 +97,11 @@ Simplest wiring: `Load Image` → `Gemma4 Describe` → the `text` input of
 `CLIP Text Encode` (right-click the text widget and convert it to an input).
 For text-only presets, type into `text` and leave `image` unconnected.
 
+An example workflow with all three modes (image to text, text to text, image plus
+request to edit instruction) is in
+[`example_workflows/`](example_workflows/Gemma4_Describe_Example.json); it also
+appears in ComfyUI's workflow templates under this pack's name.
+
 ### Gemma4 Service (start/stop)
 
 Optional. Starts or stops the model through a
