@@ -9,12 +9,13 @@ node runs, so preset edits need no restart. presets.json layout:
   {"system": "...", "system_text": "...",
    "groups": {"<Group>": {"system"?: "...", "presets": {name: text}}}}
 
-A preset may also be {"text": "...", "min_tokens": N, "input": "image|text|any|both"}:
+A preset may also be {"text": "...", "min_tokens": N, "input": "image|video|text|any|both"}:
   min_tokens  long-form presets (H3) raise max_tokens to at least N
   input       what the preset needs (default "image"); "text" presets enhance
               the `text` input instead of describing an image; "both" needs an
               image and a text request (e.g. turning "make it night" into an
-              edit instruction grounded in the image)
+              edit instruction grounded in the image). A video can stand in for
+              the image everywhere; "video" presets accept only a video
 Text mode uses "system_text" (group, then top level) when a group has no
 system of its own, because the shared image system says "describe only what
 is visible", which is wrong for prompt enhancement.
@@ -107,8 +108,8 @@ def load_presets():
             for name, val in (body.get("presets") or {}).items():
                 val = val if isinstance(val, dict) else {"text": val}
                 kind = (val.get("input") or "image").lower()
-                if kind not in ("image", "text", "any", "both"):
-                    raise ValueError(f"{group} / {name}: input must be image, text, any or both")
+                if kind not in ("image", "video", "text", "any", "both"):
+                    raise ValueError(f"{group} / {name}: input must be image, video, text, any or both")
                 table[f"{group}{GROUP_SEP}{name}"] = {
                     "text": val.get("text", ""), "min_tokens": int(val.get("min_tokens") or 0),
                     "input": kind, "system": gsys, "system_text": gsys_text}
@@ -130,12 +131,76 @@ def resolve_preset(preset):
     return table.get(key)
 
 
-def build_request(preset, custom_instruction="", text="", has_image=False, max_tokens=512):
+VIDEO_REPORT_SYSTEM = (
+    "You describe a video for a writer who cannot see it. Answer with the description only, "
+    "in plain prose with no preamble and no markdown. Describe only what is visible."
+)
+VIDEO_REPORT_INSTRUCTION = (
+    "A video is attached. It is {seconds:.1f} seconds long. You cannot hear its sound. Describe "
+    "it so that it can be used as a reference: the visual style, the setting and lighting, every "
+    "person (apparent age, build, face, hair, clothing) and important object, then what happens "
+    "from start to end with times in seconds, including each cut and every camera movement."
+)
+
+
+def _tag(kind, number, labelled):
+    """`labelled` is the preset's text: formats with reference labels (H3) name that kind in it."""
+    return f"<{kind} {number}>" if f"<{kind} " in labelled else f"{kind.lower()} {number}"
+
+
+def _media_note(images, videos, described, audios, labelled, has_sound):
+    """Tell the model what is attached and how it is numbered; presets are mostly written for stills.
+
+    `described` means the videos are not attached but described further down.
+    """
+    lines = []
+    if images > 1:
+        lines.append(f"{images} images are attached, in this order"
+                     + (f": <Picture 1> to <Picture {images}>." if "<Picture " in labelled else "."))
+    elif images and "<Picture " in labelled:
+        lines.append("One image is attached. It is <Picture 1>.")
+    if videos and not described:
+        note = f"A video is attached. It is {videos[0]:.1f} seconds long. "
+        note += "Its sound is reported at the end." if has_sound else "You cannot hear its sound."
+        if "<Video " in labelled:
+            note += " It is <Video 1>."
+        elif not images:
+            note += (" Where these instructions say image, they mean this video: cover what "
+                     "happens from start to end, including subject and camera movement.")
+        lines.append(note)
+    elif videos:
+        listed = ", ".join(f"{_tag('Video', n, labelled)} ({seconds:.1f} seconds)"
+                           for n, seconds in enumerate(videos, 1))
+        note = (f"{len(videos)} videos were supplied: {listed}. They are not attached; each is "
+                f"described below by a viewer who watched it.")
+        if "<Video " not in labelled and not images:
+            note += " Where these instructions say image, they mean these videos."
+        lines.append(note)
+    if audios:
+        listed = ", ".join(
+            _tag("Audio", n, labelled) + (f" (the soundtrack of {_tag('Video', video, labelled)})"
+                                          if video else " (a separate audio clip)")
+            for n, (video, _) in enumerate(audios, 1))
+        lines.append(f"Audio was supplied: {listed}. You cannot hear it; what is heard in each is "
+                     f"reported at the end.")
+    return " ".join(lines)
+
+
+def build_request(preset, custom_instruction="", text="", images=0, max_tokens=512,
+                  videos=(), sound="", video_reports=(), audios=(), duration=0):
     """Work out what to send for one run.
 
-    Returns {"system", "instruction", "use_image", "max_tokens"}. Raises
+    `images` is how many pictures are connected and `videos` the length in
+    seconds of each connected video. One video is attached to the request;
+    several are each described by a request of their own first, and those
+    descriptions come in as `video_reports`, in the same order.
+    `audios` is one (video number or None, report) per connected audio, in
+    label order: the number says which video it is the soundtrack of.
+    `sound` is an unlabelled timed report of what is heard (Describe Audio's output).
+    `duration` is the length in seconds of the video the prompt is for; 0 leaves it unstated.
+    Returns {"system", "instruction", "use_image", "use_video", "max_tokens"}. Raises
     RuntimeError with a message for the node UI when the preset is unknown or
-    its inputs (image and/or text) are missing.
+    its inputs (image, video and/or text) are missing.
     """
     resolved = resolve_preset(preset)
     if resolved is None:
@@ -144,31 +209,61 @@ def build_request(preset, custom_instruction="", text="", has_image=False, max_t
     instruction, kind = resolved["text"], resolved["input"]
     max_tokens = max(int(max_tokens), resolved["min_tokens"])
     user_text = (text or "").strip()
-    if kind in ("image", "both") and not has_image:
-        raise RuntimeError(f"Preset {preset!r} describes an image, but no image is "
+    sound = (sound or "").strip()
+    if kind == "video" and not videos:
+        raise RuntimeError(f"Preset {preset!r} describes a video, but no video is connected.")
+    if kind in ("image", "both") and not (images or videos):
+        raise RuntimeError(f"Preset {preset!r} describes an image, but no image or video is "
                            f"connected. Connect one, or pick a text preset.")
     if kind == "text" and not user_text:
         raise RuntimeError(f"Preset {preset!r} enhances a text prompt, but `text` is empty.")
     if kind == "both" and not user_text:
-        raise RuntimeError(f"Preset {preset!r} needs a request in `text` as well as the image.")
-    if not has_image and not user_text:
-        raise RuntimeError("Nothing to work from: connect an image or fill in `text`.")
-    # Text presets ignore a connected image; image/any presets use it when present.
-    use_image = has_image and kind != "text"
-    system = resolved["system"] if use_image else resolved["system_text"]
+        raise RuntimeError(f"Preset {preset!r} needs a request in `text` as well as the image or video.")
+    if not (images or videos or user_text or sound or audios):
+        raise RuntimeError("Nothing to work from: connect an image or video, or fill in `text`.")
+    # Text presets ignore connected pictures and videos; the others use whatever is present.
+    if kind == "text":
+        images, videos = 0, ()
+    described = len(videos) > 1
+    use_image, use_video = images > 0, bool(videos) and not described
+    system = resolved["system"] if images or videos else resolved["system_text"]
 
     extra = (custom_instruction or "").strip()
     if preset == CUSTOM:
-        if not extra and not user_text:
+        if not (extra or user_text):
             raise RuntimeError("preset is 'custom' but custom_instruction is empty")
         instruction = extra
     elif extra:
         instruction = f"{instruction}\n\nAdditional constraint: {extra}"
+    labelled = system + instruction
+    note = _media_note(images, videos, described, audios, labelled,
+                       sound or any(video == 1 for video, _ in audios))
+    if note:
+        instruction = f"{note}\n\n{instruction}"
+    if duration > 0:
+        instruction += (f"\n\nThe video this prompt is for is {duration} seconds long. Plan the "
+                        f"prompt to fill all {duration} seconds, and keep every time and cut "
+                        f"inside that length.")
     if user_text:
-        label = "User's intent for the result" if use_image else "User prompt"
+        label = "User's intent for the result" if images or videos else "User prompt"
         instruction = f"{instruction}\n\n{label}:\n{user_text}".strip()
+    if described:
+        instruction += "\n\nThe supplied videos, with times in seconds:" + "".join(
+            f"\n\n{_tag('Video', n, labelled)} ({seconds:.1f} seconds):\n{report.strip()}"
+            for n, (seconds, report) in enumerate(zip(videos, video_reports), 1))
+    if audios:
+        instruction += (
+            "\n\nThe supplied audio, from a transcriber and a sound detector, with times in "
+            "seconds. Use it for speech and sounds and keep quoted words exactly. Voice timbre "
+            "and musical style are not reported:" + "".join(
+                f"\n\n{_tag('Audio', n, labelled)}:\n{report.strip()}"
+                for n, (_, report) in enumerate(audios, 1)))
+    if sound:
+        instruction = (f"{instruction}\n\nSound of the source clip, from a transcriber and a sound "
+                       f"detector, with times in seconds. Use it for speech and sounds, keep quoted "
+                       f"words exactly, and do not invent other dialogue:\n{sound}").strip()
     return {"system": system, "instruction": instruction,
-            "use_image": use_image, "max_tokens": max_tokens}
+            "use_image": use_image, "use_video": use_video, "max_tokens": max_tokens}
 
 
 def clean_caption(caption):

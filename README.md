@@ -1,21 +1,27 @@
 # Gemma4 Describe for ComfyUI
 
-Turn an image, a typed prompt, or both into a prompt for your image or video
-model, using a Gemma 4 model you run yourself. The output is a STRING that
+Turn an image, a video, a typed prompt, or a mix of them into a prompt for your
+image or video model, using a Gemma 4 model you run yourself. The output is a STRING that
 plugs into CLIPTextEncode or any other prompt input.
 
 - **Describe an image**: caption, tags, detailed description, LoRA training captions.
+- **Describe a video**: description, shot list with times, or a prompt that
+  recreates the clip.
 - **Enhance a prompt**: rewrite a short idea into a full prompt, in the style a
   specific model expects.
 - **Write edit instructions**: image plus "what I want changed" in, a precise
   edit instruction out.
+- **Write reference prompts**: up to 9 images, 3 videos with their soundtracks and 3 audio clips in,
+  one MiniMax H3 reference prompt out, with the labels the video model expects.
 
-It ships 53 presets in six groups (General Image, General Text, Krea-2,
-H3-image, H3-video, LTX2-5). Presets are plain Markdown files you can edit or
+It ships 56 presets in seven groups (General Image, General Video, General
+Text, Krea-2, H3-image, H3-video, LTX2-5). Presets are plain Markdown files you can edit or
 add to without restarting ComfyUI.
 
-No model is bundled and nothing is downloaded: the node talks to any
-OpenAI-compatible server over HTTP. There are no extra Python dependencies.
+No Gemma model is bundled: the node talks to any OpenAI-compatible server over
+HTTP. There are no extra Python dependencies. Only the audio inputs download
+anything: about 2 GB of speech and sound models, the first time audio is
+connected (see Describe Audio below).
 
 ## Install
 
@@ -32,7 +38,7 @@ cd ComfyUI/custom_nodes
 git clone https://github.com/Logos-Flux/comfyui-gemma4-describe
 ```
 
-Restart ComfyUI. The nodes are in the `gemma4` category.
+The video and audio inputs need ComfyUI v0.23.0 or newer. Restart ComfyUI. The nodes are in the `gemma4` category; Describe Audio is under `audio`.
 
 ## Run a Gemma 4 model
 
@@ -61,8 +67,11 @@ vLLM:
 ```bash
 vllm serve logos-flux/heretic-gemma-4-26B-A4B-it-NVFP4 \
   --moe-backend cutlass --kv-cache-dtype fp8 --max-model-len 32768 \
-  --limit-mm-per-prompt '{"image":10}' --reasoning-parser gemma4
+  --limit-mm-per-prompt '{"image":10,"video":1}' --reasoning-parser gemma4
 ```
+
+The `"video":1` part is what lets the server accept a video. Without it, or on
+a server with no video input, everything except the `video` sockets still works.
 
 Then set the node's `endpoint` to the server's `/v1` URL. The default is
 `http://127.0.0.1:8000/v1`. If ComfyUI runs in Docker and the model runs on
@@ -81,6 +90,14 @@ card. Run Gemma on a second GPU or machine, or stop it before sampling.
 | `preset` | The instruction to use. `custom` uses `custom_instruction` alone. |
 | `custom_instruction` | The whole instruction for `custom`; for any other preset it is appended as an extra constraint. |
 | `image` (optional) | Image to describe or edit. |
+| `image_2` to `image_9` (optional) | More images, sent after `image` in socket order. |
+| `video` (optional) | Video to describe or use as a reference: a VIDEO from Load Video, or an IMAGE batch of frames. Works with every preset except text ones. |
+| `video_2`, `video_3` (optional) | More videos. With two or three connected, each is first described by a request of its own. |
+| `video_frames`, `video_fps` | How many evenly spaced frames of a video to send (up to 32), and the frame rate of an IMAGE batch on `video`. |
+| `video_audio_1` to `_3` (optional) | Soundtrack of the same-numbered video. Transcribed and its sounds listed, because Gemma cannot hear. |
+| `audio_1` to `audio_3` (optional) | Separate audio clips, handled the same way. |
+| `sound` (optional) | A ready-made sound report: connect `report` from Describe Audio. |
+| `duration` | Length in seconds of the video the prompt is for, so a video preset plans the whole clip. 0 leaves it to the preset. |
 | `text` (optional) | The prompt to rewrite, or with an image, what you want the result to show. |
 | `prefix`, `suffix` | Added verbatim around the result. Put LoRA trigger words here. |
 | `max_tokens` | Reply length cap. Long-form presets raise it to their own minimum. |
@@ -90,8 +107,14 @@ card. Run Gemma on a second GPU or machine, or stop it before sampling.
 | `endpoint`, `model` | Your server's `/v1` URL and model name. Leave `model` empty to use the first model the server lists. |
 | `auto_start_service`, `service` | Only for the optional gateway, below. |
 
-Each preset says what it needs. If a preset needs an image or text that is
-missing, the node stops with a message saying which.
+Each preset says what it needs. If a preset needs an image, a video or text
+that is missing, the node stops with a message saying which.
+
+The image, video and audio sockets match MiniMax H3 Reference to Video, so the
+same references can feed both nodes and the labels agree: images are
+`<Picture N>`, videos `<Video N>`, and audio `<Audio N>` with video soundtracks
+numbered first. The [H3-video guide](nodes/gemma4_describe/prompts/H3-video/README.md)
+has the table.
 
 Simplest wiring: `Load Image` → `Gemma4 Describe` → the `text` input of
 `CLIP Text Encode` (right-click the text widget and convert it to an input).
@@ -101,6 +124,15 @@ An example workflow with all three modes (image to text, text to text, image plu
 request to edit instruction) is in
 [`example_workflows/`](example_workflows/Gemma4_Describe_Example.json); it also
 appears in ComfyUI's workflow templates under this pack's name.
+
+### Describe Audio
+
+Writes down what is said and heard in an AUDIO or a VIDEO, with times:
+`report` (both parts), `dialogue` and `sounds`. Connect `report` to the `sound`
+input of Gemma4 Describe to have dialogue and sounds included in the prompt.
+It uses Whisper large-v3-turbo and an AudioSet sound tagger, which download to
+ComfyUI's `models` folder on first use (about 2 GB) and run on your own
+machine. Details: [nodes/describe_audio/README.md](nodes/describe_audio/README.md).
 
 ### Gemma4 Service (start/stop)
 
@@ -115,6 +147,7 @@ Each group has a README that says when to use each preset, with an example:
 | Group | For | Guide |
 |---|---|---|
 | General Image i2t it2t | Describing an image: captions, tags, descriptions | [README](nodes/gemma4_describe/prompts/General%20Image%20i2t%20it2t/README.md) |
+| General Video v2t | Describing a video: description, shot list, recreate prompt | [README](nodes/gemma4_describe/prompts/General%20Video%20v2t/README.md) |
 | General Text t2t | Rewriting a typed prompt, from light polish to full reinvention | [README](nodes/gemma4_describe/prompts/General%20Text%20t2t/README.md) |
 | Krea-2 | Krea 2 prompts, edit instructions and LoRA captions | [README](nodes/gemma4_describe/prompts/Krea-2/README.md) |
 | H3-image | MiniMax H3 Image prompts and reference edits | [README](nodes/gemma4_describe/prompts/H3-image/README.md) |
@@ -137,7 +170,7 @@ Optional front matter on a preset:
 
 ```
 ---
-input: text        # image (default) | text | any | both (image + text request)
+input: text        # image (default) | video | text | any | both (image + text request)
 min_tokens: 2000   # floor for the node's max_tokens
 ---
 ```
@@ -172,9 +205,14 @@ Set these on the ComfyUI process to change the node defaults:
 
 ## Limits
 
-- The node sends images and text only. It cannot send video or audio, so the
-  H3-video editing and audio presets work from your written description of
-  the source.
+- Gemma sees at most 32 evenly spaced frames of a video, so very fast action
+  can fall between frames. The server takes one video per request; two or
+  three are each described first and the prompt is written from those
+  descriptions.
+- Gemma cannot hear. Audio is turned into a timed list of words and sound
+  labels, so the prompt knows what is said and what happens, but not how a
+  voice or the music sounds. Say that in `text` when it matters.
+- Video input needs a server that accepts it (vLLM with a video limit, above).
 - Preset quality depends on the model. The presets were tuned on Gemma 4
   26B-A4B; smaller models follow the long H3-video format less reliably.
 - If the result comes back empty or cut off, raise `max_tokens`: a model with

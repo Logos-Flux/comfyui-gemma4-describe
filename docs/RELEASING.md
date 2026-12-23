@@ -1,6 +1,6 @@
 # Releasing Gemma4 Describe
 
-Forgejo (`agents/comfyui-gemma4-describe`) is the working repo. Public releases
+Work happens in a private working repo. Public releases
 are mirrored to GitHub under Logos Flux:
 <https://github.com/Logos-Flux/comfyui-gemma4-describe>. The Registry identity
 is node id `gemma4-describe`, publisher `logos-flux`; both are immutable once
@@ -22,7 +22,7 @@ published, so do not change them casually.
 
 ## Cutting a release
 
-1. Land work on Forgejo `main` through the usual PR flow and run the tests.
+1. Land work on the working repo's `main` through the usual PR flow and run the tests.
 2. Bump `version` in `pyproject.toml` (semver; published versions are
    immutable) and merge that bump.
 3. Push `main` and a matching `vX.Y.Z` tag to the GitHub remote, then cut
@@ -30,8 +30,7 @@ published, so do not change them casually.
 4. Publish to the Comfy Registry from the GitHub copy: the publish action
    runs when `pyproject.toml` changes on `main` (or trigger it manually),
    or run `comfy node publish` locally with the publisher API key. The key
-   lives in OpenBao at `secret/agents/claude-code/comfy-registry-logos-flux`
-   and as the GitHub repo secret `REGISTRY_ACCESS_TOKEN`. Never commit it.
+   lives in the team's secret store and as the GitHub repo secret `REGISTRY_ACCESS_TOKEN`. Never commit it.
 5. Verify the new version on registry.comfy.org and by installing it into
    a clean ComfyUI custom_nodes folder.
 
@@ -43,7 +42,7 @@ published, so do not change them casually.
 
 ## Never change
 
-Node class names (`Gemma4Describe`, `Gemma4ServiceControl`), input names or
+Node class names (`Gemma4Describe`, `Gemma4ServiceControl`, `DescribeAudio`), input names or
 their order (new inputs go at the end of `optional`), or a preset or group
 name without adding the old name to `LEGACY_PRESETS` in `presets.py`: saved
 user workflows depend on them.

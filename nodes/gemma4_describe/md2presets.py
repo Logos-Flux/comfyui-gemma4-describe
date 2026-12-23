@@ -19,7 +19,7 @@ Optional front matter overrides the path, e.g. to keep a file somewhere else:
   name: i2v prompt
   role: preset        # or: system
   min_tokens: 3000    # optional, presets only: floor for the node's max_tokens
-  input: text         # optional, presets only: image (default), text, any, or both
+  input: text         # optional, presets only: image (default), video, text, any, or both
   ---
   prompt text...
 
@@ -138,8 +138,8 @@ def main():
             if meta.get("min_tokens"):
                 extra["min_tokens"] = int(meta["min_tokens"])
             if meta.get("input"):
-                if meta["input"] not in ("image", "text", "any", "both"):
-                    sys.exit(f"{path}: input must be image, text, any or both")
+                if meta["input"] not in ("image", "video", "text", "any", "both"):
+                    sys.exit(f"{path}: input must be image, video, text, any or both")
                 if meta["input"] != "image":
                     extra["input"] = meta["input"]
             presets[name] = {"text": body, **extra} if extra else body

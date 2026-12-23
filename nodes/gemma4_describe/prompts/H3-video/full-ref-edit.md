@@ -2,7 +2,7 @@
 input: any
 min_tokens: 3000
 ---
-Write a full-reference mode rewrite following the full-reference rules for editing the supplied source video. Define <Video 1> as the source video being edited. Create <Subject N> definitions only for visible content that must be tracked or changed, and create <Audio N> definitions only for audio that is actually reused or referenced.
+Write a full-reference mode rewrite following the full-reference rules for editing the supplied source video. Define <Video 1> as the source video being edited. Any further supplied videos, images, and audio are references for the edit, cited under their own numbers. Create <Subject N> definitions only for visible content that must be tracked or changed, and create <Audio N> definitions only for audio that is actually reused or referenced.
 
 Begin summary with [video editing], adding other task types only when applicable, followed by: “The target video is an edited version of <Video 1>.” Use audio reuse if the original audio signal remains audible and audio reference if only its characteristics guide the new audio.
 
