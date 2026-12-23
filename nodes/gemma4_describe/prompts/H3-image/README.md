@@ -18,8 +18,9 @@ Put your request in `text`. No image is needed.
 ## Editing with reference images
 
 Connect the image or images and put the change you want in `text`. For more
-than one image, send them as a batch and raise `max_images`; they become
-`<Picture 1>`, `<Picture 2>`, and so on, in batch order.
+than one image, connect them to `image`, `image_2`, ... `image_9` (or send a
+batch to `image` and raise `max_images`); they become `<Picture 1>`,
+`<Picture 2>`, and so on, in that order.
 
 | Preset | Use it when | Example |
 |---|---|---|

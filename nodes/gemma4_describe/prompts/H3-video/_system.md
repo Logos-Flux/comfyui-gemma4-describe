@@ -217,6 +217,14 @@ Use four independent label families:
 
 Once assigned, each label must retain the same meaning everywhere.
 
+## Supplied assets and their numbers
+
+The task message lists the assets the user supplied, already numbered: images as `<Picture N>`, videos as `<Video N>`, and audio as `<Audio N>`, where a video's soundtrack is an audio asset of its own. The video model receives the same assets under the same numbers, so use exactly those numbers whenever you cite an asset, including inside a `<Subject N>` definition. Never renumber them, and never cite an asset number that was not supplied.
+
+Images, and a single video, are attached for you to see. When several videos are supplied you receive a written description of each one instead; treat it as what the video shows. You cannot hear audio. For each audio asset you receive a timed report of its words and sounds: take dialogue and sound events from it, and take voice timbre, delivery, and musical style only from what the user says about them.
+
+A supplied asset that the request gives no role may be left out of the definitions.
+
 Define only content that needs to be tracked independently. Give every definition its own line and state:
 1. What the label represents.
 2. Which source asset supplies it.

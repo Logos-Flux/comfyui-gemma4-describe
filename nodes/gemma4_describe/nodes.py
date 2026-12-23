@@ -1,4 +1,4 @@
-"""Gemma4 Describe: image and/or text to prompt, using a Gemma 4 model you serve.
+"""Gemma4 Describe: image, video and/or text to prompt, using a Gemma 4 model you serve.
 
 Talks OpenAI-compatible `/v1/chat/completions` to any server that hosts a
 vision-capable Gemma 4 (vLLM, llama.cpp's llama-server, LM Studio, ...).
@@ -6,7 +6,7 @@ Outputs a STRING, so it drops straight into CLIPTextEncode or any other
 prompt input.
 
 Two nodes:
-  Gemma4Describe        image and/or text -> prompt, with presets tuned per
+  Gemma4Describe        image, video and/or text -> prompt, with presets tuned per
                         downstream model (prompts/*.md compiled to presets.json,
                         grouped by model family, edited without a restart; the
                         preset logic lives in presets.py)
@@ -14,8 +14,8 @@ Two nodes:
                         behind the Logos-Flux GPU gateway
                         (https://github.com/Logos-Flux/gateway)
 
-No extra Python dependencies: requests, Pillow, torch and numpy all ship with
-ComfyUI.
+No extra Python dependencies: requests, Pillow, torch, numpy and PyAV all ship
+with ComfyUI.
 """
 import base64
 import io
@@ -27,7 +27,9 @@ import numpy as np
 import requests
 from PIL import Image
 
+from ..describe_audio.nodes import DescribeAudio
 from . import presets as _presets
+from . import video as _video
 from .presets import CUSTOM, DEFAULT_PRESET, PRESETS_FILE, load_presets, resolve_preset
 
 # Every default can be set per ComfyUI process with an environment variable
@@ -47,6 +49,12 @@ GATEWAY_TOKEN = os.environ.get("GATEWAY_API_TOKEN", "")
 SERVICE_NAME = os.environ.get("GEMMA4_VLM_SERVICE", "")
 # Gateway service name of ComfyUI itself, released once to make room for the model.
 COMFY_SERVICE = os.environ.get("GEMMA4_COMFY_SERVICE", "")
+
+# Same counts as MiniMax H3 Reference to Video, so one set of references feeds both nodes.
+IMAGE_SLOTS = ["image"] + [f"image_{n}" for n in range(2, 10)]
+VIDEO_SLOTS = ["video", "video_2", "video_3"]
+VIDEO_AUDIO_SLOTS = [f"video_audio_{n}" for n in range(1, 4)]
+AUDIO_SLOTS = [f"audio_{n}" for n in range(1, 4)]
 
 
 def _tensor_to_data_url(image, max_side, quality=90, index=0):
@@ -189,7 +197,7 @@ class Gemma4Describe:
             "required": {
                 "preset": (list(load_presets().keys()) + [CUSTOM], {
                     "default": DEFAULT_PRESET,
-                    "tooltip": "Instruction sent with the image or text, from presets.json "
+                    "tooltip": "Instruction sent with the image, video or text, from presets.json "
                                "('<group> / <name>'). Pick 'custom' to use the "
                                "custom_instruction box instead."}),
                 "custom_instruction": ("STRING", {
@@ -243,6 +251,42 @@ class Gemma4Describe:
                                                   "1 sends only the first. Raise it for "
                                                   "multi-reference presets (first and last "
                                                   "frame, several reference images)."}),
+                "video": ("VIDEO,IMAGE", {"tooltip": "Video to describe: a VIDEO (Load Video) or an "
+                                                     "IMAGE batch of frames (VHS loaders). Works with "
+                                                     "every preset except text ones. The sound is "
+                                                     "not sent; see `sound`."}),
+                "video_frames": ("INT", {"default": 24, "min": 2, "max": _video.MAX_FRAMES,
+                                         "tooltip": "How many frames of the video to send, evenly "
+                                                    "spaced from first to last. Raise it for long "
+                                                    "or fast clips."}),
+                "video_fps": ("FLOAT", {"default": 24.0, "min": 1.0, "max": 240.0, "step": 0.01,
+                                        "tooltip": "Frame rate of an IMAGE batch on `video`, so "
+                                                   "timings are right. Ignored for a VIDEO, which "
+                                                   "knows its own."}),
+                "sound": ("STRING", {"forceInput": True,
+                                     "tooltip": "What is heard in the clip: connect `report` from "
+                                                "Describe Audio. Gemma cannot hear audio itself."}),
+                # Sockets, not widgets, so they do not shift saved widget values.
+                **{name: ("IMAGE", {"tooltip": "Another image, sent after `image` in socket order; "
+                                               "the first of a batch."})
+                   for name in IMAGE_SLOTS[1:]},
+                **{name: ("VIDEO,IMAGE", {"tooltip": "Another video. With more than one connected, "
+                                                     "each is described by a request of its own "
+                                                     "and passed on as text."})
+                   for name in VIDEO_SLOTS[1:]},
+                **{name: ("AUDIO,VIDEO", {"tooltip": "Soundtrack of the same-numbered video. It "
+                                                     "gets the next <Audio N> label, before the "
+                                                     "separate audio clips, as in MiniMax H3 "
+                                                     "Reference to Video."})
+                   for name in VIDEO_AUDIO_SLOTS},
+                **{name: ("AUDIO,VIDEO", {"tooltip": "Separate audio clip. Gemma cannot hear, so "
+                                                     "it is transcribed and its sounds listed, as "
+                                                     "Describe Audio does."})
+                   for name in AUDIO_SLOTS},
+                "duration": ("INT", {"default": 0, "min": 0, "max": 3600,
+                                     "tooltip": "Length in seconds of the video the prompt is "
+                                                "for, so a video preset plans the whole clip. "
+                                                "0 leaves the length to the preset."}),
             },
         }
 
@@ -269,17 +313,39 @@ class Gemma4Describe:
     RETURN_NAMES = ("caption",)
     FUNCTION = "describe"
     CATEGORY = "gemma4"
-    DESCRIPTION = ("Turn an image and/or a text prompt into a prompt with a Gemma 4 "
+    DESCRIPTION = ("Turn an image, a video and/or a text prompt into a prompt with a Gemma 4 "
                    "model you serve, using presets from presets.json.")
 
     def describe(self, preset, custom_instruction, max_tokens, temperature, seed,
                  image=None, prefix="", suffix="", max_image_side=1024,
                  auto_start_service=True, endpoint=DEFAULT_ENDPOINT, model=DEFAULT_MODEL,
-                 service=SERVICE_NAME, text="", max_images=1):
-        req = _presets.build_request(preset, custom_instruction, text,
-                                     has_image=image is not None, max_tokens=max_tokens)
-        system, instruction = req["system"], req["instruction"]
-        use_image, max_tokens = req["use_image"], req["max_tokens"]
+                 service=SERVICE_NAME, text="", max_images=1, video=None, video_frames=24,
+                 video_fps=24.0, sound="", duration=0, **more):
+        more["video"] = video
+        pictures = ([(image, i) for i in range(min(len(image), max(1, int(max_images))))]
+                    if image is not None else [])
+        pictures += [(more[name], 0) for name in IMAGE_SLOTS[1:] if more.get(name) is not None]
+        # Labels follow MiniMax H3 Reference to Video: videos are numbered in socket order, each
+        # soundtrack takes the next <Audio N>, and the separate audio clips come after those.
+        # Text presets use none of it, so nothing is decoded or transcribed for them.
+        resolved = resolve_preset(preset)
+        reads_media = resolved is not None and resolved["input"] != "text"
+        clips, sounds = [], []
+        for name, soundtrack in zip(VIDEO_SLOTS, VIDEO_AUDIO_SLOTS):
+            if reads_media and more.get(name) is not None:
+                clips.append(_video.sample_video(more[name], video_fps, video_frames))
+                if more.get(soundtrack) is not None:
+                    sounds.append((len(clips), more[soundtrack]))
+        if reads_media:
+            sounds += [(None, more[name]) for name in AUDIO_SLOTS if more.get(name) is not None]
+        split_videos = len(clips) > 1
+        request = dict(images=len(pictures), max_tokens=max_tokens,
+                       videos=[clip[2] for clip in clips], sound=sound, duration=duration)
+        # A setup the preset cannot use (no `text`, no video, ...) fails here, before the service
+        # is started and any video or audio is described. The reports are placeholders.
+        _presets.build_request(preset, custom_instruction, text, **request,
+                               video_reports=[""] * len(clips) if split_videos else [],
+                               audios=[(number, "") for number, _ in sounds])
 
         service = (service or "").strip() or SERVICE_NAME
         if auto_start_service:
@@ -289,43 +355,62 @@ class Gemma4Describe:
                                f"enable auto_start_service if a gateway manages it.")
         model = (model or "").strip() or _first_model(endpoint)
 
-        payload = {
-            "model": model,
-            "max_tokens": int(max_tokens),
-            "temperature": float(temperature),
-            "seed": int(seed),
-            "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": (
-                    [{"type": "image_url",
-                      "image_url": {"url": _tensor_to_data_url(image, max_image_side, index=i)}}
-                     for i in range(min(len(image), max(1, int(max_images))))]
-                    if use_image else []) + [{"type": "text", "text": instruction}]},
-            ],
-        }
-        try:
-            r = requests.post(f"{endpoint.rstrip('/')}/chat/completions",
-                              json=payload, headers=_api_headers(), timeout=300)
-        except requests.RequestException as e:
-            raise RuntimeError(f"request to {endpoint} failed: {e}") from e
-        if r.status_code >= 400:
-            raise RuntimeError(f"{endpoint} returned {r.status_code}: {r.text[:500]}")
-
-        try:
-            choice = r.json()["choices"][0]
-            caption = (choice["message"]["content"] or "").strip()
+        def chat(system, content, tokens):
+            try:
+                r = requests.post(f"{endpoint.rstrip('/')}/chat/completions",
+                                  headers=_api_headers(), timeout=300, json={
+                    "model": model, "max_tokens": int(tokens), "temperature": float(temperature),
+                    "seed": int(seed),
+                    "messages": [{"role": "system", "content": system},
+                                 {"role": "user", "content": content}]})
+            except requests.RequestException as e:
+                raise RuntimeError(f"request to {endpoint} failed: {e}") from e
+            if r.status_code == 400 and "video" in r.text and any(
+                    part["type"] == "video_url" for part in content):
+                raise RuntimeError(
+                    f"{endpoint} refused the video: {r.text[:300]}\nThe server must accept video "
+                    f"input (for vLLM, start it with --limit-mm-per-prompt '{{\"image\":10,\"video\":1}}').")
+            if r.status_code >= 400:
+                raise RuntimeError(f"{endpoint} returned {r.status_code}: {r.text[:500]}")
+            try:
+                choice = r.json()["choices"][0]
+                reply = (choice["message"]["content"] or "").strip()
+            except (KeyError, IndexError, json.JSONDecodeError) as e:
+                raise RuntimeError(f"unexpected response from {endpoint}: {r.text[:500]}") from e
             if choice.get("finish_reason") == "length":
-                print(f"[Gemma4Describe] WARNING: reply hit max_tokens={max_tokens} and is "
+                print(f"[Gemma4Describe] WARNING: reply hit max_tokens={tokens} and is "
                       f"truncated (preset {preset!r}); raise max_tokens.")
-        except (KeyError, IndexError, json.JSONDecodeError) as e:
-            raise RuntimeError(f"unexpected response from {endpoint}: {r.text[:500]}") from e
-        if not caption:
-            raise RuntimeError(
-                f"The model returned no text (finish_reason "
-                f"{choice.get('finish_reason')!r}). If it spent the whole budget on "
-                f"reasoning, raise max_tokens.")
+            if not reply:
+                raise RuntimeError(
+                    f"The model returned no text (finish_reason "
+                    f"{choice.get('finish_reason')!r}). If it spent the whole budget on "
+                    f"reasoning, raise max_tokens.")
+            return reply
 
-        caption = _presets.clean_caption(caption)
+        def video_part(frames, times):
+            return {"type": "video_url",
+                    "video_url": {"url": _video.encode_data_url(frames, times, max_image_side)}}
+
+        # The service takes one video per request, so several are each described on their own.
+        video_reports = [
+            chat(_presets.VIDEO_REPORT_SYSTEM,
+                 [video_part(frames, times),
+                  {"type": "text",
+                   "text": _presets.VIDEO_REPORT_INSTRUCTION.format(seconds=seconds)}],
+                 max(1500, int(max_tokens)))
+            for frames, times, seconds in clips] if split_videos else []
+        audios = [(number, DescribeAudio().describe(audio, "", 0.15, 0.15)[0])
+                  for number, audio in sounds]
+        req = _presets.build_request(preset, custom_instruction, text, **request,
+                                     video_reports=video_reports, audios=audios)
+
+        content = [{"type": "image_url",
+                    "image_url": {"url": _tensor_to_data_url(batch, max_image_side, index=i)}}
+                   for batch, i in pictures] if req["use_image"] else []
+        if req["use_video"]:
+            content.append(video_part(*clips[0][:2]))
+        content.append({"type": "text", "text": req["instruction"]})
+        caption = _presets.clean_caption(chat(req["system"], content, req["max_tokens"]))
         return (f"{prefix}{caption}{suffix}",)
 
 
@@ -380,6 +465,6 @@ NODE_CLASS_MAPPINGS = {
     "Gemma4ServiceControl": Gemma4ServiceControl,
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
-    "Gemma4Describe": "Gemma4 Describe (image/text → prompt)",
+    "Gemma4Describe": "Gemma4 Describe (image/video/text → prompt)",
     "Gemma4ServiceControl": "Gemma4 Service (start/stop)",
 }

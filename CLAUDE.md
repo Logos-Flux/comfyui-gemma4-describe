@@ -18,6 +18,19 @@ release steps in docs/RELEASING.md. The traps:
   first one the server lists, gateway off unless `GATEWAY_URL` is set).
 - Tests: `python3 -m pytest tests -q` (no ComfyUI needed). The test file lists
   every preset by input kind and fails when a new `.md` is not in a list.
-- Real run without ComfyUI: put `nodes/` on `sys.path`, `import
-  gemma4_describe.nodes`, call `Gemma4Describe().describe(...)` with a numpy
-  image of shape (B,H,W,C).
+- Real run: the pack imports ComfyUI modules (`comfy`, `folder_paths`) through
+  Describe Audio, so run it against a ComfyUI checkout: put the ComfyUI folder
+  and the pack's parent folder on `sys.path`, import the pack
+  and call `Gemma4Describe().describe(...)` with a torch image of shape
+  (B,H,W,C). `presets.py` and `report.py` alone need no ComfyUI.
+- **`describe()` takes the extra sockets as `**more`** (`image_2`..`image_9`,
+  `video_2`, `video_3`, `video_audio_N`, `audio_N`). They are sockets, not
+  widgets, so adding one does not shift saved widget values; a new widget still
+  goes last.
+- **One video per request.** vLLM accepts a single video and at most 32 frames
+  of it; `video.py` samples the frames and sets the MP4 frame rate so the
+  timestamps Gemma reads are the real ones. Two or three videos are each
+  described by their own request first.
+- **Describe Audio is bundled** (`nodes/describe_audio`, class `DescribeAudio`)
+  because the audio sockets call it. It downloads Whisper and AST from Hugging
+  Face on first use; keep the revisions pinned.
