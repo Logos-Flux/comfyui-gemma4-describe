@@ -23,6 +23,11 @@ HTTP. There are no extra Python dependencies. Only the audio inputs download
 anything: about 2 GB of speech and sound models, the first time audio is
 connected (see Describe Audio below).
 
+Write-up with sample outputs:
+[Gemma4 Describe: Prompts From Images, Video and Audio](https://voltagelabs.net/studio/gemma4-describe/).
+For the reference-prompt workflow, see
+[Writing MiniMax H3 Reference Prompts With a Local Gemma](https://voltagelabs.net/studio/h3-reference-prompts/).
+
 ## Install
 
 ComfyUI Manager: search for **Gemma4 Describe**. Or with the CLI:
